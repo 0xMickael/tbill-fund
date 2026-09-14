@@ -2,8 +2,11 @@
 # at the oracle's demo time scale). See keeper/keeper.mjs for the policy.
 #
 # Free-tier caveats: scheduled runs can lag several minutes under load, and
-# GitHub disables schedules after 60 days without repo activity (any commit
-# re-arms it). Both are acceptable for a testnet demo.
+# GitHub disables the schedule after 60 days without repo activity (it
+# happened on 2026-09-14). Re-arm: push a commit touching this file, check
+# Actions → keeper → "Enable workflow" if the banner is still there, then
+# run it once by hand to settle anything that pended meanwhile.
+# Both are acceptable for a testnet demo.
 name: keeper
 
 on:

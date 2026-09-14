@@ -63,6 +63,12 @@ grief liveness and churn NAV-neutral allocation; it cannot touch prices or
 custody. At the oracle's ×1440 time scale, this 30-minute cadence models a
 fund settling roughly monthly.
 
+Liveness caveat: GitHub disables a scheduled workflow after 60 days without
+repository activity, so the keeper goes quiet when the repo does. A request
+made during such a gap simply waits in escrow — cancellable while the epoch
+is open — until the schedule is re-armed or I settle it by hand. Nothing is
+lost, only delayed.
+
 ## Deployment record (Sepolia, 2026-07-10)
 
 All five contracts are Etherscan-verified.

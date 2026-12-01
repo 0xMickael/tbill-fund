@@ -1,6 +1,7 @@
-# Local collaboration file (not part of the public repo)
+# Local collaboration files (not part of the public repo)
 CLAUDE.md
 AGENTS.md
+.claude/
 
 # Foundry (project lives in contracts/)
 cache/
@@ -8,6 +9,7 @@ out/
 # keep Sepolia broadcast logs (deployment records), ignore local/dry-run
 contracts/broadcast/*/31337/
 contracts/broadcast/**/dry-run/
+contracts/broadcast/**/*.recovery.lock
 
 # Env / secrets
 .env

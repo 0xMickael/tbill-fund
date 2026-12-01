@@ -1,8 +1,10 @@
 // Demo keeper — turns the settlement cycle when investors are waiting.
 //
-// Holds MANAGER_ROLE on the vault (granted via grantRole, no redeploy) and
-// runs every ~30 real minutes from GitHub Actions. With the oracle's demo
-// time scale (1 min ≈ 1 day), that models a fund settling roughly monthly.
+// Holds MANAGER_ROLE on the vault (granted via grantRole) and runs from a
+// GitHub Actions schedule. The cron asks for every 30 minutes; GitHub's free
+// scheduler delivers a run every few hours in practice (median ~5 h measured
+// in Oct–Nov 2026). The oracle runs in real time, so that is a fund dealing
+// a few times a day — more often than a real T-Bill fund, never absurd.
 //
 // One run = at most ONE settlement, mirroring the manual transfer-agent
 // sequence exactly:
@@ -23,10 +25,10 @@ import { createPublicClient, createWalletClient, formatUnits, http, parseAbi } f
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 
-const VAULT = "0x925B7c0cbfd74E7CBAE348541C629EC1ff33aa9C";
-const USDC = "0x098837194e00Ce31B6fB3b8879af576FB50D9A5f";
-const TBILL = "0x38705BD52F94db088bF537c1A811EE4a03a0E70A";
-const ORACLE = "0x200832A82DC75FdAe22191E1563d72667542Fbe3";
+const VAULT = "0x64E1bDe308338b4DA559BDA56DB8eC5Cda108D16";
+const USDC = "0x848635e680cc776C2f29b369762eA0D54418e99B";
+const TBILL = "0x3cCfBDe7366dc09FC3d3b3A78ff060a572C1Be8B";
+const ORACLE = "0x98CaF5A9d42C3A549D3926D52604DC16729A5fFE";
 const PRICE_SCALE = 10n ** 18n;
 
 // Portfolio policy: after settling, invest idle cash down to a 5% float of
@@ -92,8 +94,9 @@ async function settle(epochId, totalDepositAssets, totalRedeemShares) {
   console.log(`  payout ≈ ${fmt(estAside)} USDC vs available ${fmt(available)} USDC`);
 
   // 0.2% headroom on the WHOLE payout, not the shortfall: the NAV keeps
-  // accruing between this read and the fulfill tx landing (time runs ×1440),
-  // so the payout at execution is slightly higher than estimated here.
+  // accruing between this read and the fulfill tx landing, so the payout at
+  // execution is slightly higher than estimated here. (Generous at real
+  // time; it was sized for v1's ×1440 clock.)
   const needed = estAside + estAside / 500n;
   if (needed > available) {
     const shortfall = needed - available;

@@ -1,11 +1,11 @@
-# Demo keeper — settles pending epochs every ~30 min (≈ one simulated month
-# at the oracle's demo time scale). See keeper/keeper.mjs for the policy.
+# Demo keeper — settles pending epochs. See keeper/keeper.mjs for the policy.
 #
-# Free-tier caveats: scheduled runs can lag several minutes under load, and
+# Free-tier caveats: the cron asks for every 30 min but GitHub delivers a run
+# every few hours in practice (median ~5 h in Oct–Nov 2026), and
 # GitHub disables the schedule after 60 days without repo activity (it
-# happened on 2026-09-14). Re-arm: push a commit touching this file, check
-# Actions → keeper → "Enable workflow" if the banner is still there, then
-# run it once by hand to settle anything that pended meanwhile.
+# happened on 2026-09-14 and again on 2026-11-13). Re-arm: push a commit,
+# check Actions → keeper → "Enable workflow" if the banner is still there,
+# then run it once by hand to settle anything that pended meanwhile.
 # Both are acceptable for a testnet demo.
 name: keeper
 

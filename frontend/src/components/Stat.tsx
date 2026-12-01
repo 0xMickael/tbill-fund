@@ -1,22 +1,27 @@
 import type { ReactNode } from "react";
 
-/** One headline figure — label over value over optional context line. */
+/** One headline figure: label, value (with an optional unit), context line. */
 export function Stat({
   label,
   value,
-  sub,
-  small,
+  unit,
+  hint,
+  tone,
 }: {
   label: string;
   value: ReactNode;
-  sub?: ReactNode;
-  small?: boolean;
+  unit?: string;
+  hint?: ReactNode;
+  tone?: "good" | "muted";
 }) {
   return (
-    <div className="card stat">
-      <div className="label">{label}</div>
-      <div className={small ? "value small" : "value"}>{value}</div>
-      {sub && <div className="sub">{sub}</div>}
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <span className="stat-value">
+        {value}
+        {unit && <span className="stat-unit">{unit}</span>}
+      </span>
+      {hint && <span className={tone ? `stat-hint ${tone}` : "stat-hint"}>{hint}</span>}
     </div>
   );
 }

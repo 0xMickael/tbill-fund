@@ -1,4 +1,4 @@
-import { useReadContracts } from "wagmi";
+import { useBalance, useReadContracts } from "wagmi";
 import { zeroAddress, type Address } from "viem";
 import { ADDRESSES } from "../config/addresses";
 import { vaultAbi, usdcAbi } from "../config/abis";
@@ -44,6 +44,9 @@ export function useUserPosition(address: Address | undefined) {
     allowFailure: false,
     query: { enabled: !!address, refetchInterval: 12_000 },
   });
+  // Gas money: a visitor with 0 Sepolia ETH can't send anything — say so
+  // up front instead of letting the wallet fail.
+  const eth = useBalance({ address, query: { enabled: !!address, refetchInterval: 30_000 } });
 
   const slotOf = (s: readonly [bigint, bigint] | undefined) =>
     s ? { pendingAmount: s[0], epochId: s[1] } : undefined;
@@ -51,6 +54,7 @@ export function useUserPosition(address: Address | undefined) {
   return {
     isLoading: reads.isLoading,
     error: reads.error,
+    ethBalance: eth.data?.value,
     usdcBalance: reads.data?.[0],
     usdcAllowance: reads.data?.[1],
     shareBalance: reads.data?.[2],

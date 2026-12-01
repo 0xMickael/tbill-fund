@@ -1,269 +1,255 @@
 import { useState } from "react";
 import { useAccount } from "wagmi";
-import { ADDRESSES } from "../config/addresses";
+import type { Address } from "viem";
+import { ADDRESSES, ONE_SHARE } from "../config/addresses";
 import { vaultAbi, usdcAbi } from "../config/abis";
 import { useFundState } from "../hooks/useFundState";
+import { useChainHistory } from "../hooks/useChainHistory";
 import { useUserPosition, pendingPhase } from "../hooks/useUserPosition";
 import { Stat } from "../components/Stat";
 import { AmountInput } from "../components/AmountInput";
 import { TxButton } from "../components/TxButton";
-import { fmtAmount, fmtNav, parseAmount } from "../lib/format";
+import { ConnectButton } from "../components/ConnectButton";
+import { Card, Notice, Segmented } from "../components/ui";
+import { fmtAgo, fmtAmount, parseAmount } from "../lib/format";
 
 const vault = { address: ADDRESSES.vault, abi: vaultAbi } as const;
 const usdc = { address: ADDRESSES.usdc, abi: usdcAbi } as const;
+const FAUCET_AMOUNT = 10_000n * ONE_SHARE; // 10,000 test USDC (6 decimals)
 
-/** Self-service investor flow: faucet → request deposit → claim shares →
- * request redeem → claim cash. Fully visible without a wallet; actions
- * activate on connection. */
+type Side = "deposit" | "withdraw";
+
+/** The investor's page: one panel, Deposit or Withdraw, showing only the
+ * next thing to do (place an order, wait, or collect). */
 export function InvestView() {
   const { address } = useAccount();
+
+  if (!address) {
+    return (
+      <div className="page narrow">
+        <Card className="center">
+          <h1 className="title">Invest in the fund</h1>
+          <p className="muted">
+            Connect a browser wallet on the Sepolia test network. Everything here uses test tokens — no real money.
+          </p>
+          <ConnectButton large />
+        </Card>
+      </div>
+    );
+  }
+  return <Connected address={address} />;
+}
+
+function Connected({ address }: { address: Address }) {
   const fund = useFundState();
   const pos = useUserPosition(address);
+  const history = useChainHistory(fund.currentEpochId);
+  const [side, setSide] = useState<Side>("deposit");
 
-  const [faucetIn, setFaucetIn] = useState("10000");
-  const [depositIn, setDepositIn] = useState("");
-  const [redeemIn, setRedeemIn] = useState("");
-
-  const faucetAmt = parseAmount(faucetIn);
-  const depositAmt = parseAmount(depositIn);
-  const redeemAmt = parseAmount(redeemIn);
-
-  const depPhase = pendingPhase(pos.depositSlot, fund.currentEpochId, fund.awaitingEpoch?.id);
-  const redPhase = pendingPhase(pos.redeemSlot, fund.currentEpochId, fund.awaitingEpoch?.id);
-
-  const needsApproval =
-    depositAmt !== null && pos.usdcAllowance !== undefined && pos.usdcAllowance < depositAmt;
-
-  const shareValue =
+  const value =
     pos.shareBalance !== undefined && fund.navPerShare !== undefined
-      ? (pos.shareBalance * fund.navPerShare) / 10n ** 6n
+      ? (pos.shareBalance * fund.navPerShare) / ONE_SHARE
       : undefined;
-
-  const noWallet = !address;
-  const walletReason = "Connect a wallet first";
+  const lastBatch = history.settlements.at(-1);
 
   return (
-    <div className="stack">
-      {noWallet && (
-        <div className="callout info">
-          <strong>Read-only.</strong> Connect MetaMask (top right) on Sepolia to try the full cycle yourself — mint
-          test USDC below, request a deposit, watch it settle at the next epoch (~30 min), claim your shares, and
-          redeem with yield.
-        </div>
+    <div className="page narrow">
+      {pos.ethBalance === 0n && (
+        <Notice tone="warn">
+          Your wallet needs a little Sepolia ETH to pay network fees. Free faucets:{" "}
+          <a href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia" target="_blank" rel="noreferrer">
+            Google
+          </a>{" "}
+          ·{" "}
+          <a href="https://www.alchemy.com/faucets/ethereum-sepolia" target="_blank" rel="noreferrer">
+            Alchemy
+          </a>
+        </Notice>
       )}
 
-      <div className="grid cols-3">
-        <Stat label="Your USDC" value={fmtAmount(pos.usdcBalance)} sub="settlement asset — mint more below" />
+      <div className="stats stats-3">
+        <Stat label="Your shares" value={fmtAmount(pos.shareBalance)} hint={`≈ ${fmtAmount(value)} USDC`} />
+        <Stat label="Wallet" value={fmtAmount(pos.usdcBalance)} unit="USDC" />
         <Stat
-          label="Your fTBILL shares"
-          value={fmtAmount(pos.shareBalance)}
-          sub={`≈ ${fmtAmount(shareValue)} USDC at current NAV`}
+          label="Next batch"
+          value={fund.awaitingEpoch ? "Processing" : "Open"}
+          hint={lastBatch ? `last one ${fmtAgo(lastBatch.at)}` : "every few hours"}
         />
-        <Stat label="Fund NAV per share" value={fmtNav(fund.navPerShare)} sub="your requests settle at a FUTURE strike" />
       </div>
 
-      <div className="grid cols-2">
-        {/* ------------------------------------------------ deposit side */}
-        <div className="stack">
-          <div className="card">
-            <h3 className="card-title">1 · Get test USDC</h3>
-            <p className="card-sub">
-              MockUSDC has an open faucet. You also need Sepolia ETH for gas —{" "}
-              <a href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia" target="_blank" rel="noreferrer">
-                Google faucet
-              </a>{" "}
-              ·{" "}
-              <a href="https://www.alchemy.com/faucets/ethereum-sepolia" target="_blank" rel="noreferrer">
-                Alchemy faucet
-              </a>
-              .
-            </p>
-            <div className="field">
-              <label>Amount</label>
-              <AmountInput value={faucetIn} onChange={setFaucetIn} unit="USDC" />
-            </div>
+      <Card>
+        <Segmented<Side>
+          value={side}
+          onChange={setSide}
+          options={[
+            { id: "deposit", label: "Deposit" },
+            { id: "withdraw", label: "Withdraw" },
+          ]}
+        />
+        {side === "deposit" ? (
+          <DepositPanel address={address} fund={fund} pos={pos} />
+        ) : (
+          <WithdrawPanel address={address} fund={fund} pos={pos} />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+type Fund = ReturnType<typeof useFundState>;
+type Position = ReturnType<typeof useUserPosition>;
+
+function DepositPanel({ address, fund, pos }: { address: Address; fund: Fund; pos: Position }) {
+  const [input, setInput] = useState("");
+  const amount = parseAmount(input);
+  const phase = pendingPhase(pos.depositSlot, fund.currentEpochId, fund.awaitingEpoch?.id);
+  const needsApproval = amount !== null && pos.usdcAllowance !== undefined && pos.usdcAllowance < amount;
+  const tooMuch = amount !== null && pos.usdcBalance !== undefined && amount > pos.usdcBalance;
+  const invalid = amount === null || amount === 0n || tooMuch;
+  const estShares =
+    amount !== null && amount > 0n && fund.navPerShare ? (amount * ONE_SHARE) / fund.navPerShare : undefined;
+
+  return (
+    <div className="panel">
+      {pos.claimableDepositShares !== undefined && pos.claimableDepositShares > 0n && (
+        <Notice
+          tone="good"
+          action={
             <TxButton
-              label="Mint test USDC"
-              variant="default"
-              disabled={noWallet || faucetAmt === null || faucetAmt === 0n}
-              disabledReason={noWallet ? walletReason : "Enter an amount"}
-              params={{ ...usdc, functionName: "mint", args: [address ?? ADDRESSES.vault, faucetAmt ?? 0n] }}
-            />
-          </div>
-
-          <div className="card">
-            <h3 className="card-title">2 · Request a deposit</h3>
-            <p className="card-sub">
-              USDC moves to escrow now; shares are minted at the next settlement's strike NAV — the price does not
-              exist yet, by design.
-            </p>
-            <div className="field">
-              <label>Amount</label>
-              <AmountInput value={depositIn} onChange={setDepositIn} unit="USDC" max={pos.usdcBalance} />
-            </div>
-            <div className="actions">
-              {needsApproval ? (
-                <TxButton
-                  label={`Approve ${fmtAmount(depositAmt ?? 0n)} USDC`}
-                  disabled={noWallet || depositAmt === null || depositAmt === 0n}
-                  disabledReason={noWallet ? walletReason : "Enter a valid amount"}
-                  params={{ ...usdc, functionName: "approve", args: [ADDRESSES.vault, depositAmt ?? 0n] }}
-                />
-              ) : (
-                <TxButton
-                  label="Request deposit"
-                  disabled={
-                    noWallet ||
-                    depositAmt === null ||
-                    depositAmt === 0n ||
-                    depPhase === "settling" ||
-                    (pos.usdcBalance !== undefined && depositAmt !== null && depositAmt > pos.usdcBalance)
-                  }
-                  disabledReason={
-                    noWallet
-                      ? walletReason
-                      : depPhase === "settling"
-                        ? "Your previous request is binding in the closed epoch — wait for settlement"
-                        : "Enter a valid amount within your balance"
-                  }
-                  params={{
-                    ...vault,
-                    functionName: "requestDeposit",
-                    args: [depositAmt ?? 0n, address ?? ADDRESSES.vault, address ?? ADDRESSES.vault],
-                  }}
-                  onConfirmed={() => setDepositIn("")}
-                />
-              )}
-            </div>
-            {depPhase === "open" && pos.depositSlot && (
-              <div className="callout warn">
-                <strong>{fmtAmount(pos.depositSlot.pendingAmount)} USDC queued</strong> in open epoch #
-                {pos.depositSlot.epochId.toString()} — cancelable until cut-off.
-                <div className="actions">
-                  <TxButton
-                    label="Cancel request"
-                    variant="danger"
-                    params={{ ...vault, functionName: "cancelDepositRequest", args: [address ?? ADDRESSES.vault] }}
-                  />
-                </div>
-              </div>
-            )}
-            {depPhase === "settling" && pos.depositSlot && (
-              <div className="callout info">
-                <strong>{fmtAmount(pos.depositSlot.pendingAmount)} USDC binding</strong> in closed epoch #
-                {pos.depositSlot.epochId.toString()} — awaiting settlement (~30 min cycle). No longer cancelable, like
-                a real fund order after cut-off.
-              </div>
-            )}
-          </div>
-
-          {pos.claimableDepositAssets !== undefined && pos.claimableDepositAssets > 0n && (
-            <div className="card">
-              <h3 className="card-title">3 · Claim your shares</h3>
-              <p className="card-sub">Your deposit settled. Claiming just releases what fulfillment already priced.</p>
-              <div className="callout good">
-                {fmtAmount(pos.claimableDepositAssets)} USDC settled →{" "}
-                <strong>{fmtAmount(pos.claimableDepositShares)} fTBILL</strong> claimable
-              </div>
-              <TxButton
-                label="Claim shares"
-                params={{
-                  ...vault,
-                  functionName: "deposit",
-                  args: [pos.claimableDepositAssets, address ?? ADDRESSES.vault, address ?? ADDRESSES.vault],
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* ------------------------------------------------- redeem side */}
-        <div className="stack">
-          <div className="card">
-            <h3 className="card-title">4 · Request a redemption</h3>
-            <p className="card-sub">
-              Shares move to escrow now (still outstanding until settlement); cash is set aside at the next strike
-              NAV.
-            </p>
-            <div className="field">
-              <label>Shares</label>
-              <AmountInput value={redeemIn} onChange={setRedeemIn} unit="fTBILL" max={pos.shareBalance} />
-            </div>
-            <TxButton
-              label="Request redemption"
-              disabled={
-                noWallet ||
-                redeemAmt === null ||
-                redeemAmt === 0n ||
-                redPhase === "settling" ||
-                (pos.shareBalance !== undefined && redeemAmt !== null && redeemAmt > pos.shareBalance)
-              }
-              disabledReason={
-                noWallet
-                  ? walletReason
-                  : redPhase === "settling"
-                    ? "Your previous request is binding in the closed epoch — wait for settlement"
-                    : "Enter a valid amount within your share balance"
-              }
+              label="Collect"
               params={{
                 ...vault,
-                functionName: "requestRedeem",
-                args: [redeemAmt ?? 0n, address ?? ADDRESSES.vault, address ?? ADDRESSES.vault],
+                functionName: "deposit",
+                args: [pos.claimableDepositAssets ?? 0n, address, address],
               }}
-              onConfirmed={() => setRedeemIn("")}
             />
-            {redPhase === "open" && pos.redeemSlot && (
-              <div className="callout warn">
-                <strong>{fmtAmount(pos.redeemSlot.pendingAmount)} fTBILL queued</strong> in open epoch #
-                {pos.redeemSlot.epochId.toString()} — cancelable until cut-off.
-                <div className="actions">
-                  <TxButton
-                    label="Cancel request"
-                    variant="danger"
-                    params={{ ...vault, functionName: "cancelRedeemRequest", args: [address ?? ADDRESSES.vault] }}
-                  />
-                </div>
-              </div>
-            )}
-            {redPhase === "settling" && pos.redeemSlot && (
-              <div className="callout info">
-                <strong>{fmtAmount(pos.redeemSlot.pendingAmount)} fTBILL binding</strong> in closed epoch #
-                {pos.redeemSlot.epochId.toString()} — awaiting settlement.
-              </div>
-            )}
-          </div>
+          }
+        >
+          Your deposit is ready: <strong>{fmtAmount(pos.claimableDepositShares)} shares</strong>.
+        </Notice>
+      )}
+      {phase === "open" && pos.depositSlot && (
+        <Notice
+          action={
+            <TxButton
+              label="Cancel"
+              variant="ghost"
+              params={{ ...vault, functionName: "cancelDepositRequest", args: [address] }}
+            />
+          }
+        >
+          <strong>{fmtAmount(pos.depositSlot.pendingAmount)} USDC</strong> waiting for the next batch.
+        </Notice>
+      )}
+      {phase === "settling" && pos.depositSlot && (
+        <Notice tone="warn">
+          <strong>{fmtAmount(pos.depositSlot.pendingAmount)} USDC</strong> is being processed.
+        </Notice>
+      )}
 
-          {pos.claimableRedeemShares !== undefined && pos.claimableRedeemShares > 0n && (
-            <div className="card">
-              <h3 className="card-title">5 · Claim your cash</h3>
-              <p className="card-sub">Your redemption settled at its epoch's strike NAV.</p>
-              <div className="callout good">
-                {fmtAmount(pos.claimableRedeemShares)} fTBILL settled →{" "}
-                <strong>{fmtAmount(pos.claimableRedeemAssets)} USDC</strong> claimable
-              </div>
-              <TxButton
-                label="Claim USDC"
-                params={{
-                  ...vault,
-                  functionName: "redeem",
-                  args: [pos.claimableRedeemShares, address ?? ADDRESSES.vault, address ?? ADDRESSES.vault],
-                }}
-              />
-            </div>
-          )}
+      <AmountInput value={input} onChange={setInput} unit="USDC" max={pos.usdcBalance} />
+      <p className="hint">
+        {tooMuch
+          ? "That is more than your wallet holds."
+          : estShares !== undefined
+            ? `≈ ${fmtAmount(estShares)} shares at today's price`
+            : "You receive shares at the price of the batch your order joins."}
+      </p>
 
-          <div className="card">
-            <h3 className="card-title">Why the wait?</h3>
-            <p className="card-sub">
-              This models an institutional fund: T-Bills settle T+1 on market hours, so the fund batches orders into
-              epochs and settles each batch at one forward-struck NAV. Everyone in an epoch gets the same price —
-              timing inside an epoch buys nothing. With accelerated demo time, one settlement cycle (~30 min) spans a
-              simulated month, and yield is visible within the hour: deposit, wait one cycle, claim, redeem — you
-              come out with more USDC than you put in.
-            </p>
-          </div>
-        </div>
+      {needsApproval ? (
+        <TxButton
+          full
+          label="Allow the fund to use your USDC"
+          disabled={invalid}
+          params={{ ...usdc, functionName: "approve", args: [ADDRESSES.vault, amount ?? 0n] }}
+        />
+      ) : (
+        <TxButton
+          full
+          label="Deposit"
+          disabled={invalid || phase === "settling"}
+          disabledReason={phase === "settling" ? "Wait until your previous deposit is processed" : undefined}
+          params={{ ...vault, functionName: "requestDeposit", args: [amount ?? 0n, address, address] }}
+          onConfirmed={() => setInput("")}
+        />
+      )}
+
+      <div className="faucet">
+        <span className="muted">Need test USDC?</span>
+        <TxButton
+          label="Get 10,000 USDC"
+          variant="secondary"
+          params={{ ...usdc, functionName: "mint", args: [address, FAUCET_AMOUNT] }}
+        />
       </div>
+    </div>
+  );
+}
+
+function WithdrawPanel({ address, fund, pos }: { address: Address; fund: Fund; pos: Position }) {
+  const [input, setInput] = useState("");
+  const shares = parseAmount(input);
+  const phase = pendingPhase(pos.redeemSlot, fund.currentEpochId, fund.awaitingEpoch?.id);
+  const tooMuch = shares !== null && pos.shareBalance !== undefined && shares > pos.shareBalance;
+  const invalid = shares === null || shares === 0n || tooMuch;
+  const estUsdc =
+    shares !== null && shares > 0n && fund.navPerShare !== undefined ? (shares * fund.navPerShare) / ONE_SHARE : undefined;
+
+  return (
+    <div className="panel">
+      {pos.claimableRedeemShares !== undefined && pos.claimableRedeemShares > 0n && (
+        <Notice
+          tone="good"
+          action={
+            <TxButton
+              label="Collect"
+              params={{
+                ...vault,
+                functionName: "redeem",
+                args: [pos.claimableRedeemShares, address, address],
+              }}
+            />
+          }
+        >
+          Your withdrawal is ready: <strong>{fmtAmount(pos.claimableRedeemAssets)} USDC</strong>.
+        </Notice>
+      )}
+      {phase === "open" && pos.redeemSlot && (
+        <Notice
+          action={
+            <TxButton
+              label="Cancel"
+              variant="ghost"
+              params={{ ...vault, functionName: "cancelRedeemRequest", args: [address] }}
+            />
+          }
+        >
+          <strong>{fmtAmount(pos.redeemSlot.pendingAmount)} shares</strong> waiting for the next batch.
+        </Notice>
+      )}
+      {phase === "settling" && pos.redeemSlot && (
+        <Notice tone="warn">
+          <strong>{fmtAmount(pos.redeemSlot.pendingAmount)} shares</strong> are being processed.
+        </Notice>
+      )}
+
+      <AmountInput value={input} onChange={setInput} unit="shares" max={pos.shareBalance} />
+      <p className="hint">
+        {tooMuch
+          ? "That is more than you hold."
+          : estUsdc !== undefined
+            ? `≈ ${fmtAmount(estUsdc)} USDC at today's price`
+            : "You receive USDC at the price of the batch your order joins."}
+      </p>
+
+      <TxButton
+        full
+        label="Withdraw"
+        disabled={invalid || phase === "settling"}
+        disabledReason={phase === "settling" ? "Wait until your previous withdrawal is processed" : undefined}
+        params={{ ...vault, functionName: "requestRedeem", args: [shares ?? 0n, address, address] }}
+        onConfirmed={() => setInput("")}
+      />
     </div>
   );
 }

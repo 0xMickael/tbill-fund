@@ -1,6 +1,6 @@
 // Hand-written minimal ABIs, transcribed from contracts/src (frozen, deployed,
-// Etherscan-verified — they cannot drift). Only what the frontend calls or
-// decodes is declared; `as const` gives viem full type inference.
+// Etherscan-verified — they cannot drift). Only what the frontend calls is
+// declared; `as const` gives viem full type inference.
 //
 // Overload note: RWAVault exposes both the ERC-4626 2-arg and the ERC-7540
 // 3-arg claim entry points. Only the 3-arg forms are declared so viem never
@@ -184,66 +184,6 @@ export const vaultAbi = [
     inputs: [{ name: "tbillAmount", type: "uint256" }],
     outputs: [{ type: "uint256" }],
   },
-  // --- events --------------------------------------------------------------
-  {
-    type: "event",
-    name: "DepositRequest",
-    inputs: [
-      { name: "controller", type: "address", indexed: true },
-      { name: "owner", type: "address", indexed: true },
-      { name: "requestId", type: "uint256", indexed: true },
-      { name: "sender", type: "address", indexed: false },
-      { name: "assets", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "RedeemRequest",
-    inputs: [
-      { name: "controller", type: "address", indexed: true },
-      { name: "owner", type: "address", indexed: true },
-      { name: "requestId", type: "uint256", indexed: true },
-      { name: "sender", type: "address", indexed: false },
-      { name: "shares", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "EpochClosed",
-    inputs: [
-      { name: "epochId", type: "uint256", indexed: true },
-      { name: "totalDepositAssets", type: "uint256", indexed: false },
-      { name: "totalRedeemShares", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "EpochFulfilled",
-    inputs: [
-      { name: "epochId", type: "uint256", indexed: true },
-      { name: "totalDepositAssets", type: "uint256", indexed: false },
-      { name: "totalRedeemShares", type: "uint256", indexed: false },
-      { name: "sharesMinted", type: "uint256", indexed: false },
-      { name: "assetsSetAside", type: "uint256", indexed: false },
-      { name: "navPerShare", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "Invested",
-    inputs: [
-      { name: "assetsIn", type: "uint256", indexed: false },
-      { name: "tbillOut", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "Divested",
-    inputs: [
-      { name: "tbillIn", type: "uint256", indexed: false },
-      { name: "assetsOut", type: "uint256", indexed: false },
-    ],
-  },
 ] as const;
 
 export const oracleAbi = [
@@ -271,30 +211,6 @@ export const oracleAbi = [
     stateMutability: "nonpayable",
     inputs: [{ name: "shockBps", type: "int256" }],
     outputs: [],
-  },
-  {
-    type: "event",
-    name: "RateSet",
-    inputs: [
-      { name: "rateBps", type: "uint256", indexed: false },
-      { name: "priceAtCheckpoint", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "TimeScaleSet",
-    inputs: [
-      { name: "timeScale", type: "uint256", indexed: false },
-      { name: "priceAtCheckpoint", type: "uint256", indexed: false },
-    ],
-  },
-  {
-    type: "event",
-    name: "ShockApplied",
-    inputs: [
-      { name: "shockBps", type: "int256", indexed: false },
-      { name: "newPrice", type: "uint256", indexed: false },
-    ],
   },
 ] as const;
 

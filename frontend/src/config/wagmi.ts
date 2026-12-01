@@ -1,23 +1,27 @@
-import { http, createConfig } from "wagmi";
+import { createConfig, fallback, http } from "wagmi";
 import { sepolia } from "wagmi/chains";
 import { injected } from "wagmi/connectors";
 import { keccak256, stringToBytes } from "viem";
 
+// The site only reads CURRENT state (contract calls aggregated into one
+// eth_call by Multicall3), which every node serves. It never asks for log
+// history, which providers prune (v1 broke on exactly that). So any RPC
+// works, and we fall back across several: the configured key first, then
+// public endpoints. No JSON-RPC batching: Alchemy's free tier rejects
+// batched frames, and Multicall3 already does the aggregation.
+const rpcUrls = [
+  import.meta.env.VITE_RPC_URL,
+  "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://gateway.tenderly.co/public/sepolia",
+].filter((url): url is string => !!url);
+
 // Injected-only on purpose (F7): MetaMask-first demo, no WalletConnect
-// project id, no external dependency, and the connect button styles like
-// every other control of the dashboard.
+// project id, no external dependency.
 export const wagmiConfig = createConfig({
   chains: [sepolia],
   connectors: [injected()],
   transports: {
-    // Falls back to the chain's public RPC when VITE_RPC_URL is unset —
-    // fine for casual browsing; the event scan behind the NAV timeline is
-    // chunk-retried so rate-limited public endpoints still succeed.
-    // NO JSON-RPC batching: Alchemy's free tier rejects batched frames with
-    // -32600 ("JSON is not a valid request object"), and wagmi already
-    // aggregates contract reads into ONE eth_call via Multicall3 — HTTP
-    // batching would only wrap getLogs/getBlock, which is where it broke.
-    [sepolia.id]: http(import.meta.env.VITE_RPC_URL || undefined),
+    [sepolia.id]: fallback(rpcUrls.map((url) => http(url))),
   },
 });
 

@@ -5,10 +5,9 @@ import type { Abi, Address, BaseError } from "viem";
 import { ETHERSCAN } from "../config/addresses";
 
 /** Loose write-call description. Extracting wagmi's own variables type
- * (`Parameters<typeof writeContract>[0]`) collapses its generics and drags
- * in a `chain?: Chain` field that conflicts with the config's literal
- * chain id — so the boundary is typed wide on purpose; `writeContract`
- * instantiates cleanly over a wide `Abi`. */
+ * collapses its generics and drags in a `chain?: Chain` field that conflicts
+ * with the config's literal chain id — so the boundary is typed wide on
+ * purpose; `writeContract` instantiates cleanly over a wide `Abi`. */
 interface WriteParams {
   address: Address;
   abi: Abi;
@@ -16,8 +15,8 @@ interface WriteParams {
   args?: readonly unknown[];
 }
 
-/** One transaction = one button + its own lifecycle line (wallet prompt →
- * pending → confirmed/error). On confirmation every query is invalidated:
+/** One transaction = one button + its own status line (wallet prompt →
+ * pending → confirmed / error). On confirmation every query is refreshed:
  * simplest correct refresh, and cheap at this app's read volume. */
 export function TxButton({
   label,
@@ -25,14 +24,16 @@ export function TxButton({
   disabled,
   disabledReason,
   variant = "primary",
+  full,
   onConfirmed,
 }: {
   label: string;
   params: WriteParams;
   disabled?: boolean;
-  /** Shown as tooltip when disabled — always explain WHY an action is off. */
+  /** Tooltip when disabled — always say WHY. */
   disabledReason?: string;
-  variant?: "primary" | "default" | "danger";
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  full?: boolean;
   onConfirmed?: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -43,9 +44,8 @@ export function TxButton({
     if (receipt.isSuccess) {
       queryClient.invalidateQueries();
       onConfirmed?.();
-      // Clear the confirmation note after a beat — left on screen forever it
-      // reads as the UI being stuck on the previous transaction. The cleanup
-      // cancels the timer if a new tx starts on this button meanwhile.
+      // Clear the confirmation after a beat so the button doesn't look stuck
+      // on the previous transaction.
       const t = setTimeout(reset, 8_000);
       return () => clearTimeout(t);
     }
@@ -53,12 +53,12 @@ export function TxButton({
   }, [receipt.isSuccess]);
 
   const busy = isPending || (!!hash && receipt.isLoading);
-  const cls = variant === "primary" ? "btn btn-primary" : variant === "danger" ? "btn btn-danger" : "btn";
+  const errorText = error ? ((error as BaseError).shortMessage ?? error.message) : null;
 
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+    <div className={full ? "tx tx-full" : "tx"}>
       <button
-        className={cls}
+        className={`btn btn-${variant}`}
         disabled={disabled || busy}
         title={disabled ? disabledReason : undefined}
         onClick={() => {
@@ -66,18 +66,18 @@ export function TxButton({
           writeContract(params);
         }}
       >
-        {busy && <span className="spinner" />}
-        {isPending ? "Confirm in wallet…" : hash && receipt.isLoading ? "Pending…" : label}
+        {busy && <span className="spinner" aria-hidden="true" />}
+        {isPending ? "Confirm in your wallet…" : hash && receipt.isLoading ? "Waiting for the network…" : label}
       </button>
       {receipt.isSuccess && hash && (
         <span className="tx-note ok">
-          Confirmed ·{" "}
+          Done ·{" "}
           <a href={`${ETHERSCAN}/tx/${hash}`} target="_blank" rel="noreferrer">
-            view tx
+            view transaction
           </a>
         </span>
       )}
-      {error && <span className="tx-note err">{(error as BaseError).shortMessage ?? error.message}</span>}
-    </span>
+      {errorText && <span className="tx-note err">{errorText}</span>}
+    </div>
   );
 }

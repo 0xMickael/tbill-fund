@@ -1,113 +1,122 @@
 import { useFundState } from "../hooks/useFundState";
 import { useChainHistory } from "../hooks/useChainHistory";
 import { Stat } from "../components/Stat";
-import { NavChart } from "../components/NavChart";
+import { NavChart, type ChartPoint } from "../components/NavChart";
 import { EpochTable } from "../components/EpochTable";
-import { HowItWorks } from "../components/HowItWorks";
-import { fmtAmount, fmtBps, fmtNav, fmtPrice18 } from "../lib/format";
+import { Card, Badge } from "../components/ui";
+import { ONE_SHARE, PRICE_SCALE } from "../config/addresses";
+import { fmtAgo, fmtAmount, fmtBps, fmtChange, fmtPrice } from "../lib/format";
 
-/** Read-only landing: the fund at a glance — NAV, AUM, portfolio split,
- * settlement history. Everything a visitor without a wallet can explore. */
-export function OverviewView() {
+/** The fund's public page: price, size, holdings, batches. Readable without
+ * a wallet; no protocol vocabulary — the docs explain the machinery. */
+export function OverviewView({ onInvest }: { onInvest: () => void }) {
   const fund = useFundState();
-  const history = useChainHistory();
+  const history = useChainHistory(fund.currentEpochId);
+  const settlements = history.settlements;
+  const lastBatch = settlements.at(-1);
+
+  const nav = fund.navPerShare !== undefined ? Number(fund.navPerShare) / Number(ONE_SHARE) : undefined;
+  // Shares launch at exactly 1 USDC, so the price IS the cumulative return.
+  const sinceLaunch = nav !== undefined ? nav - 1 : undefined;
+
+  const points: ChartPoint[] = settlements
+    .filter((s) => s.price !== undefined)
+    .map((s) => ({ t: s.at, v: Number(s.price) / Number(ONE_SHARE), label: `Batch #${s.id}` }));
+  if (nav !== undefined && points.length > 0) {
+    points.push({ t: Math.floor(Date.now() / 1000), v: nav, label: "Today", live: true });
+  }
 
   const tbillValue =
-    fund.tbillBalance !== undefined && fund.price !== undefined
-      ? (fund.tbillBalance * fund.price) / 10n ** 18n
-      : undefined;
-  const pct = (part: bigint | undefined) =>
-    part !== undefined && fund.totalAssets !== undefined && fund.totalAssets > 0n
-      ? `${((Number(part) / Number(fund.totalAssets)) * 100).toFixed(1)}%`
-      : "—";
+    fund.tbillBalance !== undefined && fund.price !== undefined ? (fund.tbillBalance * fund.price) / PRICE_SCALE : undefined;
+  const total = fund.totalAssets ?? 0n;
+  const share = (part: bigint | undefined) => (part !== undefined && total > 0n ? Number((part * 1000n) / total) / 10 : 0);
+  const tbillPct = share(tbillValue);
+  const cashPct = total > 0n ? Math.max(0, 100 - tbillPct) : 0;
+
+  const open = fund.openEpoch;
+  const awaiting = fund.awaitingEpoch;
 
   return (
-    <div className="stack">
-      <div className="grid cols-4">
+    <div className="page">
+      <section className="hero">
+        <div>
+          <h1>A fund that holds US Treasury bills</h1>
+          <p>Deposit test dollars and earn the T-Bill rate. Orders are collected and processed together in batches.</p>
+        </div>
+        <button className="btn btn-primary" onClick={onInvest}>
+          Invest
+        </button>
+      </section>
+
+      <div className="stats">
         <Stat
-          label="NAV per share"
-          value={fmtNav(fund.navPerShare)}
-          sub={<span>USDC per fTBILL · struck live</span>}
+          label="Share price"
+          value={fmtPrice(fund.navPerShare)}
+          unit="USDC"
+          hint={sinceLaunch !== undefined ? `${fmtChange(sinceLaunch)} since launch` : undefined}
+          tone="good"
         />
-        <Stat label="Fund AUM" value={fmtAmount(fund.totalAssets)} sub="USDC — cash + T-Bills at oracle price" />
+        <Stat label="Fund size" value={fmtAmount(fund.totalAssets, 0)} unit="USDC" hint="cash and T-Bills" />
+        <Stat label="Yield" value={fmtBps(fund.rateBps)} hint="per year, T-Bill rate" />
         <Stat
-          label="T-Bill yield"
-          value={fmtBps(fund.rateBps)}
-          sub={`annualized · time ×${fund.timeScale?.toString() ?? "—"} (1 min ≈ 1 day)`}
-        />
-        <Stat
-          label="Current epoch"
-          value={`#${fund.currentEpochId?.toString() ?? "—"}`}
-          sub={
-            fund.awaitingEpoch
-              ? `epoch #${fund.awaitingEpoch.id} awaiting settlement`
-              : "open — accepting requests"
-          }
+          label="Last batch"
+          value={lastBatch ? fmtAgo(lastBatch.at) : history.isLoading ? "…" : "None yet"}
+          hint={`${settlements.length} processed`}
         />
       </div>
 
-      <div className="card">
-        <h3 className="card-title">NAV timeline</h3>
-        <p className="card-sub">
-          Reconstructed client-side by replaying contract events — every marker is an epoch settlement at its exact
-          strike NAV. The dashed benchmark is the oracle's T-Bill price; the gap is cash drag.
-        </p>
-        {history.isLoading && <div className="empty">Replaying on-chain history…</div>}
-        {history.isError && (
-          <div className="empty">
-            Could not load history from the RPC — {(history.error as Error)?.message?.slice(0, 220) ?? "unknown error"}
-          </div>
+      <Card title="Share price" aside={<span className="muted">USDC per share</span>}>
+        {history.error ? (
+          <div className="chart-empty">History is unavailable right now — try again in a minute.</div>
+        ) : (
+          <NavChart points={points} />
         )}
-        {history.data && <NavChart points={history.data.navPoints} markers={history.data.markers} />}
-      </div>
+      </Card>
 
-      <div className="grid cols-2">
-        <div className="card">
-          <h3 className="card-title">Portfolio</h3>
-          <p className="card-sub">What the fund actually holds.</p>
-          <dl className="kv">
-            <dt>Idle cash</dt>
-            <dd className="strong">
-              {fmtAmount(fund.cash)} USDC · {pct(fund.cash)}
-            </dd>
-            <dt>T-Bill position</dt>
-            <dd className="strong">
-              {fmtAmount(fund.tbillBalance)} TBILL ≈ {fmtAmount(tbillValue)} USDC · {pct(tbillValue)}
-            </dd>
-            <dt>Oracle T-Bill price</dt>
-            <dd>{fmtPrice18(fund.price)} USDC</dd>
-            <dt>Shares outstanding</dt>
-            <dd>{fmtAmount(fund.totalSupply)} fTBILL</dd>
+      <div className="grid-2">
+        <Card title="Holdings">
+          <div className="bar" role="img" aria-label={`T-Bills ${tbillPct}%, cash ${cashPct.toFixed(1)}%`}>
+            <span className="bar-tbill" style={{ width: `${tbillPct}%` }} />
+            <span className="bar-cash" style={{ width: `${cashPct}%` }} />
+          </div>
+          <dl className="legend">
+            <div>
+              <dt>
+                <i className="swatch swatch-tbill" /> T-Bills
+              </dt>
+              <dd>
+                {fmtAmount(tbillValue, 0)} USDC <span className="muted">· {tbillPct.toFixed(1)}%</span>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <i className="swatch swatch-cash" /> Cash
+              </dt>
+              <dd>
+                {fmtAmount(fund.cash, 0)} USDC <span className="muted">· {cashPct.toFixed(1)}%</span>
+              </dd>
+            </div>
           </dl>
-        </div>
-        <div className="card">
-          <h3 className="card-title">Escrow (segregated)</h3>
-          <p className="card-sub">
-            Pending and claimable funds sit in a separate contract — physically outside the fund's NAV, so pending
-            cash can never inflate the price its own depositors pay.
+        </Card>
+
+        <Card title={`Next batch${open ? ` #${open.id}` : ""}`} aside={<Badge tone="good">Collecting orders</Badge>}>
+          <dl className="kv">
+            <dt>Deposits waiting</dt>
+            <dd>{fmtAmount(open?.totalDepositAssets)} USDC</dd>
+            <dt>Withdrawals waiting</dt>
+            <dd>{fmtAmount(open?.totalRedeemShares)} shares</dd>
+          </dl>
+          <p className="muted small">
+            {awaiting
+              ? `Batch #${awaiting.id} is being processed.`
+              : "Batches are processed automatically every few hours when orders are waiting."}
           </p>
-          <dl className="kv">
-            <dt>Escrowed cash</dt>
-            <dd className="strong">{fmtAmount(fund.escrowCash)} USDC</dd>
-            <dt>Escrowed shares</dt>
-            <dd className="strong">{fmtAmount(fund.escrowShares)} fTBILL</dd>
-            <dt>Requests processed</dt>
-            <dd>
-              {history.data
-                ? `${history.data.depositRequestCount} deposits · ${history.data.redeemRequestCount} redemptions`
-                : "—"}
-            </dd>
-          </dl>
-        </div>
+        </Card>
       </div>
 
-      <div className="card">
-        <h3 className="card-title">Settlement history</h3>
-        <p className="card-sub">One strike NAV per epoch, applied to every request of that epoch — the core invariant.</p>
-        <EpochTable history={history.data?.epochs ?? []} open={fund.openEpoch} />
-      </div>
-
-      <HowItWorks />
+      <Card title="History">
+        <EpochTable settlements={settlements} open={open} awaiting={awaiting} price={fund.navPerShare} />
+      </Card>
     </div>
   );
 }

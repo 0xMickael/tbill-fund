@@ -1,78 +1,89 @@
 import { useState } from "react";
 import { useAccount, useSwitchChain } from "wagmi";
 import { sepolia } from "wagmi/chains";
-import { CHAIN_ID, ADDRESSES, ETHERSCAN } from "./config/addresses";
+import { CHAIN_ID, ADDRESSES, ETHERSCAN, REPO } from "./config/addresses";
+import { useRoles } from "./hooks/useRoles";
 import { ConnectButton } from "./components/ConnectButton";
+import { Notice } from "./components/ui";
 import { OverviewView } from "./views/OverviewView";
 import { InvestView } from "./views/InvestView";
 import { OperateView } from "./views/OperateView";
-import { shortAddr } from "./lib/format";
 
-type Tab = "overview" | "invest" | "operate";
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "invest", label: "Invest" },
-  { id: "operate", label: "Operate" },
-];
+type Tab = "fund" | "invest" | "manager";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("fund");
   const { address, chainId } = useAccount();
+  const roles = useRoles(address);
   const { switchChain, isPending: switching } = useSwitchChain();
   const wrongNetwork = !!address && chainId !== CHAIN_ID;
+  const canManage = roles.isManager || roles.isOracleOwner;
+  const current: Tab = tab === "manager" && !canManage ? "fund" : tab;
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "fund", label: "Fund" },
+    { id: "invest", label: "Invest" },
+    ...(canManage ? [{ id: "manager" as const, label: "Manager" }] : []),
+  ];
 
   return (
     <>
-      <header className="app-header">
-        <div className="wordmark">
-          <span className="tick">▲</span> fTBILL <small>Tokenized T-Bill Fund</small>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <button className="brand" onClick={() => setTab("fund")}>
+            <span className="brand-mark" aria-hidden="true" />
+            <span>
+              fTBILL <small>Treasury-bill fund</small>
+            </span>
+          </button>
+          <nav className="tabs">
+            {tabs.map((t) => (
+              <button key={t.id} className={current === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          <div className="topbar-right">
+            <span className="network">Sepolia testnet</span>
+            <ConnectButton />
+          </div>
         </div>
-        <nav className="nav-tabs">
-          {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <span className={wrongNetwork ? "net-badge wrong" : "net-badge"}>
-          {wrongNetwork ? "Wrong network" : "Sepolia"}
-        </span>
-        <ConnectButton />
       </header>
 
       <main className="container">
         {wrongNetwork && (
-          <div className="callout crit" style={{ marginBottom: 16 }}>
-            Your wallet is on another network — this demo lives on Sepolia.{" "}
-            <button
-              className="btn btn-sm"
-              disabled={switching}
-              onClick={() => switchChain({ chainId: sepolia.id })}
-              style={{ marginLeft: 8 }}
-            >
-              {switching ? "Switching…" : "Switch to Sepolia"}
-            </button>
-          </div>
+          <Notice
+            tone="bad"
+            action={
+              <button
+                className="btn btn-secondary btn-sm"
+                disabled={switching}
+                onClick={() => switchChain({ chainId: sepolia.id })}
+              >
+                {switching ? "Switching…" : "Switch to Sepolia"}
+              </button>
+            }
+          >
+            Your wallet is on another network.
+          </Notice>
         )}
 
-        {tab === "overview" && <OverviewView />}
-        {tab === "invest" && <InvestView />}
-        {tab === "operate" && <OperateView />}
-
-        <footer className="footer">
-          <span>Sepolia testnet simulation — every number on this page is read from the chain.</span>
-          <a href={`${ETHERSCAN}/address/${ADDRESSES.vault}`} target="_blank" rel="noreferrer">
-            Vault {shortAddr(ADDRESSES.vault)} ↗
-          </a>
-          <a href="https://github.com/0xMickael/tbill-fund" target="_blank" rel="noreferrer">
-            Source ↗
-          </a>
-          <a href="https://eips.ethereum.org/EIPS/eip-7540" target="_blank" rel="noreferrer">
-            ERC-7540 ↗
-          </a>
-        </footer>
+        {current === "fund" && <OverviewView onInvest={() => setTab("invest")} />}
+        {current === "invest" && <InvestView />}
+        {current === "manager" && <OperateView isManager={roles.isManager} isOracleOwner={roles.isOracleOwner} />}
       </main>
+
+      <footer className="footer">
+        <span>Runs on the Sepolia test network with test tokens — no real money.</span>
+        <span className="footer-links">
+          <a href={`${ETHERSCAN}/address/${ADDRESSES.vault}`} target="_blank" rel="noreferrer">
+            Contracts
+          </a>
+          <a href={REPO} target="_blank" rel="noreferrer">
+            Source code
+          </a>
+        </span>
+      </footer>
     </>
   );
 }

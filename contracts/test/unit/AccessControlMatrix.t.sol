@@ -31,9 +31,8 @@ contract AccessControlMatrixTest is BaseTest {
 
         for (uint256 i; i < intruders.length; ++i) {
             address caller = intruders[i];
-            bytes memory err = abi.encodeWithSelector(
-                IAccessControl.AccessControlUnauthorizedAccount.selector, caller, managerRole
-            );
+            bytes memory err =
+                abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, caller, managerRole);
 
             vm.expectRevert(err);
             vm.prank(caller);

@@ -57,8 +57,7 @@ contract RWAVaultInvariantTest is BaseTest {
     function invariant_I4_escrowSolvencyExact() public view {
         assertEq(
             usdc.balanceOf(address(escrow)),
-            handler.ghostPendingDepositAssets() + handler.ghostUnclaimedRedeemAssets()
-                + handler.ghostRedeemAssetDust(),
+            handler.ghostPendingDepositAssets() + handler.ghostUnclaimedRedeemAssets() + handler.ghostRedeemAssetDust(),
             "I4: escrow USDC != pendings + unclaimed payouts + dust"
         );
         assertEq(

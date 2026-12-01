@@ -435,10 +435,14 @@ contract Handler is Test {
         for (uint256 i; i < s.pendDep.length; ++i) {
             for (uint256 j = i + 1; j < s.pendDep.length; ++j) {
                 if (s.pendDep[i] != 0 && s.pendDep[j] != 0) {
-                    _assertSameRate(s.entShares[i], s.pendDep[i], s.entShares[j], s.pendDep[j], "I1: deposit rates differ");
+                    _assertSameRate(
+                        s.entShares[i], s.pendDep[i], s.entShares[j], s.pendDep[j], "I1: deposit rates differ"
+                    );
                 }
                 if (s.pendRed[i] != 0 && s.pendRed[j] != 0) {
-                    _assertSameRate(s.entAssets[i], s.pendRed[i], s.entAssets[j], s.pendRed[j], "I1: redeem rates differ");
+                    _assertSameRate(
+                        s.entAssets[i], s.pendRed[i], s.entAssets[j], s.pendRed[j], "I1: redeem rates differ"
+                    );
                 }
             }
         }

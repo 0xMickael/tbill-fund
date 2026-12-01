@@ -6,6 +6,10 @@ A small tokenized fund that holds simulated US Treasury bills, running on the Se
 
 **Live demo: [tokenized-tbill.onrender.com](https://tokenized-tbill.onrender.com)**
 
+![One deposit through a batch: request, cut-off, settlement at one price, claim](docs/demo.gif)
+
+*One deposit through a batch. The cut-off and the settlement are triggered by hand from the Manager tab here; on the live site the keeper does it.*
+
 I started this project to learn Solidity through the token-vault standards: ERC-4626 and its asynchronous extension, ERC-7540. Asynchronous vaults led me to how investment funds take orders: cut-offs, forward pricing, settlement. The result is a learning simulation of those settlement mechanics, inspired by the forward pricing that mutual funds use ([SEC Rule 22c-1](https://www.ecfr.gov/current/title-17/chapter-II/part-270/section-270.22c-1)). It does not model any real product.
 
 ## What it does

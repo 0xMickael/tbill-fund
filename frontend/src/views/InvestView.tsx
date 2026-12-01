@@ -11,7 +11,7 @@ import { AmountInput } from "../components/AmountInput";
 import { TxButton } from "../components/TxButton";
 import { ConnectButton } from "../components/ConnectButton";
 import { Card, Notice, Segmented } from "../components/ui";
-import { fmtAgo, fmtAmount, parseAmount } from "../lib/format";
+import { fmtAgo, fmtAmount, fmtStatAmount, parseAmount } from "../lib/format";
 
 const vault = { address: ADDRESSES.vault, abi: vaultAbi } as const;
 const usdc = { address: ADDRESSES.usdc, abi: usdcAbi } as const;
@@ -68,8 +68,8 @@ function Connected({ address }: { address: Address }) {
       )}
 
       <div className="stats stats-3">
-        <Stat label="Your shares" value={fmtAmount(pos.shareBalance)} hint={`≈ ${fmtAmount(value)} USDC`} />
-        <Stat label="Wallet" value={fmtAmount(pos.usdcBalance)} unit="USDC" />
+        <Stat label="Your shares" value={fmtStatAmount(pos.shareBalance)} hint={`≈ ${fmtAmount(value)} USDC`} />
+        <Stat label="Wallet" value={fmtStatAmount(pos.usdcBalance)} unit="USDC" />
         <Stat
           label="Next batch"
           value={fund.awaitingEpoch ? "Processing" : "Open"}

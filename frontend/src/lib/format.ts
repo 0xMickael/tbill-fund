@@ -8,6 +8,19 @@ export function fmtAmount(value: bigint | undefined, maxFrac = 2, decimals = ASS
   return n.toLocaleString("en-US", { maximumFractionDigits: maxFrac, minimumFractionDigits: Math.min(2, maxFrac) });
 }
 
+/**
+ * Amount for a narrow stat card: "842.50", "15,538", "1.2M". Drops the
+ * decimals from 1,000 so the figure fits the card, and rounds down so a
+ * balance is never overstated.
+ */
+export function fmtStatAmount(value: bigint | undefined, decimals = ASSET_DECIMALS): string {
+  if (value === undefined) return "—";
+  const n = Number(formatUnits(value, decimals));
+  if (n < 1_000) return fmtAmount(value, 2, decimals);
+  if (n < 1_000_000) return Math.floor(n).toLocaleString("en-US");
+  return (Math.floor(n / 100_000) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 }) + "M";
+}
+
 /** "1.0012" — share price in USDC, 4 decimals (headline figures). */
 export function fmtPrice(value: bigint | number | undefined, frac = 4): string {
   if (value === undefined) return "—";

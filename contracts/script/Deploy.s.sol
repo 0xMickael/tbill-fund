@@ -23,9 +23,12 @@ contract Deploy is Script {
     /// @dev 4.50% APR — T-Bill-grade yield (design decisions D3/D8).
     uint256 internal constant INITIAL_RATE_BPS = 450;
 
-    /// @dev 1 real minute = 1 simulated day (1440 min/day): NAV accrual is
-    /// visible during a live demo instead of being a flat line (D8).
-    uint256 internal constant INITIAL_TIME_SCALE = 1440;
+    /// @dev Real time. The v1 deployment ran at ×1440 (1 minute = 1 day) so
+    /// yield showed up during a short visit, but simulated time piles up
+    /// for as long as a deployment lives: after four months its T-Bill price
+    /// stood at 25× par. A long-lived demo needs a real clock; `setTimeScale`
+    /// stays available to the oracle owner (D8).
+    uint256 internal constant INITIAL_TIME_SCALE = 1;
 
     function run() external returns (MockUSDC usdc, NAVOracle oracle, TBillToken tbill, RWAVault vault) {
         vm.startBroadcast();

@@ -12,7 +12,7 @@ import {TBillToken} from "../src/mocks/TBillToken.sol";
 /// @notice Deploys MockUSDC → NAVOracle → TBillToken → RWAVault (which
 /// deploys its own Escrow). Demo key management: the single broadcaster EOA
 /// ends up holding DEFAULT_ADMIN_ROLE + MANAGER_ROLE on the vault and the
-/// oracle's ownership — threat-model residual risk 4, accepted for the demo.
+/// oracle's ownership — accepted for the demo, see docs/threat-model.md.
 /// A production deployment would split those onto distinct keys (D10).
 ///
 /// @dev No key material lives in this file: the broadcaster is whatever the
